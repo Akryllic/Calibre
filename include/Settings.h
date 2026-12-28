@@ -260,6 +260,7 @@ namespace Settings
         bool overdoseCanKill{ false };
         bool blockDrinkAtMaxToxicity{ false };
         bool toxicityHudBar{ true };
+        std::int32_t toxicityHudStyle{ 0 };
         std::int32_t toxicityHudBackdrop{ 1 };
         bool toxicityHudEmblem{ true };
         bool toxicityHudLabel{ true };

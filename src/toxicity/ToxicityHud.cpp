@@ -6,10 +6,9 @@
 #include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
-#include <format>
 #include <span>
-#include <string>
 #include <type_traits>
 
 #include <FUCK_API.h>
@@ -36,6 +35,13 @@ namespace
     constexpr ImVec4 COL_SAFE_VALUE{ 0.360f, 0.780f, 0.580f, 0.98f };
     constexpr ImVec4 COL_OVERDOSE{ 0.769f, 0.212f, 0.306f, 1.0f };
     constexpr ImVec4 COL_OVERDOSE_TEXT{ 0.941f, 0.706f, 0.745f, 0.98f };
+
+    // Matte mineral fills matched to Vel'dun TrueHUD bars for the H2 and #5 pointed-arc dials.
+    constexpr ImVec4 COL_DIAL_DECOCTION{ 0.227f, 0.447f, 0.424f, 1.0f };
+    constexpr ImVec4 COL_DIAL_SAFE_POTION{ 0.282f, 0.478f, 0.337f, 1.0f };
+    constexpr ImVec4 COL_DIAL_OVERDOSE{ 0.690f, 0.227f, 0.290f, 1.0f };
+    constexpr ImVec4 COL_DIAL_OVERDOSE_TEXT{ 0.910f, 0.698f, 0.722f, 0.98f };
+    constexpr ImVec4 COL_DIAL_SAFE_TEXT{ 0.922f, 0.922f, 0.922f, 0.98f };
 
     std::atomic<std::uint64_t> g_readingBits{ 0u };
     FlickHudKit::FadeController g_fade{};
@@ -72,6 +78,11 @@ namespace
 
         ImVec2 GetDefaultSize() const override
         {
+            const auto reading = ToxicityMath::UnpackToxicityHudReading(g_readingBits.load(std::memory_order_acquire));
+            if (reading.style != 2u) {
+                const float w = reading.showLabel ? 78.0f : 43.0f;
+                return ImVec2(FUCK::UIScale(w), FUCK::UIScale(43.0f));
+            }
             return ImVec2(FUCK::UIScale(312.0f), FUCK::UIScale(56.0f));
         }
 
@@ -97,7 +108,7 @@ namespace
                 return;
             }
 
-            // Show live sample segments while F7 is open at 0 Toxicity so the player can position and scale the bar.
+            // Show live sample segments while F7 is open at 0 Toxicity so the player can position and scale the widget.
             if (FlickHudKit::FadeController::IsPreviewMode(reading.wanted)) {
                 reading.reserved = 45.0f;
                 reading.decaying = 28.0f;
@@ -115,6 +126,11 @@ namespace
             const float resFrac = std::clamp(reserved / maxTox, 0.0f, 1.0f);
             const float totFrac = std::clamp(total / maxTox, 0.0f, 1.0f);
 
+            if (reading.style != 2u) {
+                DrawPointedDial(reading, pal, safeFrac, resFrac, totFrac, alpha, u);
+                return;
+            }
+
             const bool frameless = (reading.backdrop == 0u);
             const float barW = BAR_WIDTH_BASE * u;
             const float barH = BAR_HEIGHT_BASE * u;
@@ -128,21 +144,21 @@ namespace
             const float shadowOff = std::max(1.0f, 1.0f * u);
 
             const char* title = reading.overdosed ? "Alchemical Overdose" : "Alchemical Toxicity";
-            std::string valueText;
+            char valueBuf[32]{};
             ImFont* labelFont = nullptr;
             ImVec2 valSz{ 0.0f, 0.0f };
             float labelH = 0.0f;
             float minLabelW = 0.0f;
 
             if (reading.showLabel) {
-                valueText = std::format("{:.0f} / {:.0f}", std::round(total), std::round(maxTox));
+                std::snprintf(valueBuf, sizeof(valueBuf), "%.0f / %.0f", std::round(total), std::round(maxTox));
                 labelFont = FlickHudKit::Font(reading.overdosed ? FUCK::Font::kBold : FUCK::Font::kMedium);
                 const float fontSize = std::max(10.0f, 13.5f * u);
                 if (labelFont) {
                     FUCK::PushFont(labelFont, fontSize);
                 }
                 const ImVec2 titleSz = FUCK::CalcTextSize(title);
-                valSz = FUCK::CalcTextSize(valueText.c_str());
+                valSz = FUCK::CalcTextSize(valueBuf);
                 labelH = std::max(titleSz.y, valSz.y);
                 minLabelW = titleSz.x + 16.0f * u + valSz.x;
             }
@@ -209,7 +225,7 @@ namespace
                 const ImVec4 shadowCol = FlickHudKit::WithAlpha(pal.shadow, alpha);
 
                 FlickHudKit::DrawShadowedText(ImVec2(colLeft, labelY), titleCol, shadowCol, shadowOff, title);
-                FlickHudKit::DrawShadowedText(ImVec2(colRight - valSz.x, labelY), valCol, shadowCol, shadowOff, valueText.c_str());
+                FlickHudKit::DrawShadowedText(ImVec2(colRight - valSz.x, labelY), valCol, shadowCol, shadowOff, valueBuf);
 
                 if (labelFont) {
                     FUCK::PopFont();
@@ -251,6 +267,106 @@ namespace
                 reading.overdosed,
                 COL_OVERDOSE);
         }
+
+    private:
+        static void DrawPointedDial(
+            const ToxicityMath::ToxicityHudReading& a_reading,
+            const FlickHudKit::Palette& a_pal,
+            float a_safeFrac,
+            float a_resFrac,
+            float a_totFrac,
+            float a_alpha,
+            float a_u)
+        {
+            const bool isDiamond = (a_reading.style == 0u);
+            const auto coreShape = isDiamond ? FlickHudKit::DialCoreShape::kDiamond : FlickHudKit::DialCoreShape::kRound;
+            const float rOut = FlickHudKit::kDefaultDialOuterRadius * a_u;
+            const float bandW = FlickHudKit::kDefaultDialBandWidth * a_u;
+            const float coreR = FlickHudKit::kDefaultDialCoreRadius * a_u;
+            const float pad = FlickHudKit::kDefaultDialPad * a_u;
+            const float dialBox = (rOut + pad) * 2.0f;
+            const float shadowOff = std::max(1.0f, 1.0f * a_u);
+
+            char pctBuf[16]{};
+            ImFont* numFont = nullptr;
+            ImVec2 numSz{ 0.0f, 0.0f };
+            const float numGap = a_reading.showLabel ? (7.0f * a_u) : 0.0f;
+            if (a_reading.showLabel) {
+                std::snprintf(pctBuf, sizeof(pctBuf), "%.0f%%", std::round(a_totFrac * 100.0f));
+                numFont = FlickHudKit::Font(a_reading.overdosed ? FUCK::Font::kBold : FUCK::Font::kMedium);
+                const float fontSize = std::max(10.0f, 12.5f * a_u);
+                if (numFont) {
+                    FUCK::PushFont(numFont, fontSize);
+                }
+                numSz = FUCK::CalcTextSize(pctBuf);
+            }
+
+            const float totalW = a_reading.showLabel ? (dialBox + numGap + numSz.x + 3.0f * a_u) : dialBox;
+            const float totalH = dialBox;
+
+            const ImVec2 origin = FUCK::GetCursorScreenPos();
+            FUCK::Dummy(ImVec2(totalW, totalH));
+
+            const ImVec2 center{ origin.x + rOut + pad, origin.y + rOut + pad };
+
+            std::array<FlickHudKit::BarSegment, 4> segs{};
+            std::size_t segCount = 0u;
+            const float resSafeEnd = std::min(a_resFrac, a_safeFrac);
+            if (resSafeEnd > 0.001f) {
+                segs[segCount++] = { 0.0f, resSafeEnd, COL_DIAL_DECOCTION };
+            }
+            if (a_resFrac > a_safeFrac + 0.001f) {
+                segs[segCount++] = { a_safeFrac, a_resFrac, COL_DIAL_OVERDOSE };
+            }
+            const float potSafeEnd = std::min(a_totFrac, a_safeFrac);
+            if (potSafeEnd > a_resFrac + 0.001f) {
+                segs[segCount++] = { a_resFrac, potSafeEnd, COL_DIAL_SAFE_POTION };
+            }
+            const float potOverStart = std::max(a_resFrac, a_safeFrac);
+            if (a_totFrac > potOverStart + 0.001f) {
+                segs[segCount++] = { potOverStart, a_totFrac, COL_DIAL_OVERDOSE };
+            }
+
+            FlickHudKit::ContinuousDialParams dial{};
+            dial.center = center;
+            dial.outerRadius = rOut;
+            dial.bandWidth = bandW;
+            dial.coreRadius = coreR;
+            dial.coreShape = coreShape;
+            dial.startDeg = 135.0f;
+            dial.endDeg = 405.0f;
+            dial.tipDeg = 4.0f;
+            dial.thresholdFrac = a_safeFrac;
+            dial.alertCoreFill = a_pal.coreAlertBg;
+            dial.alert = a_reading.overdosed;
+            dial.alpha = a_alpha;
+            dial.u = a_u;
+
+            FlickHudKit::DrawContinuousPointedDial(
+                dial,
+                std::span<const FlickHudKit::BarSegment>{ segs.data(), segCount },
+                a_pal);
+
+            const ImVec4 vialTint = a_reading.overdosed
+                                        ? ImVec4(0.961f, 0.925f, 0.925f, 0.98f * a_alpha)
+                                        : ImVec4(0.922f, 0.922f, 0.922f, 0.96f * a_alpha);
+            const float emblemRadius = coreR * (isDiamond ? 0.62f : 0.72f);
+            if (!g_vialAtlas.DrawCell(0u, center, emblemRadius, vialTint, 0.78f * a_alpha, shadowOff)) {
+                FlickHudKit::DrawDiamond(center, coreR * 0.36f, vialTint, ImVec4(0.0f, 0.0f, 0.0f, 0.0f), 0.0f);
+            }
+
+            if (a_reading.showLabel) {
+                const ImVec4 numInk = a_reading.overdosed
+                                          ? FlickHudKit::WithAlpha(COL_DIAL_OVERDOSE_TEXT, a_alpha)
+                                          : FlickHudKit::WithAlpha(COL_DIAL_SAFE_TEXT, a_alpha);
+                const ImVec4 outlineCol{ 0.0f, 0.0f, 0.0f, 0.90f * a_alpha };
+                const ImVec2 numPos{ origin.x + dialBox + numGap, origin.y + (totalH - numSz.y) * 0.5f };
+                FlickHudKit::DrawOutlinedText(numPos, numInk, outlineCol, shadowOff, pctBuf);
+                if (numFont) {
+                    FUCK::PopFont();
+                }
+            }
+        }
     };
 
     ToxicityWidget g_widget;
@@ -287,6 +403,7 @@ namespace ToxicityHud
         r.maxToxicity = std::max(10.0f, st.effectiveMaxToxicity);
         r.overdosed = st.overdoseActive;
         r.wanted = (r.reserved + r.decaying) > 0.0f;
+        r.style = static_cast<std::uint8_t>(std::clamp(tuning.toxicityHudStyle, 0, 2));
         r.backdrop = static_cast<std::uint8_t>(std::clamp(tuning.toxicityHudBackdrop, 0, 2));
         r.showEmblem = tuning.toxicityHudEmblem;
         r.showLabel = tuning.toxicityHudLabel;
@@ -301,6 +418,7 @@ namespace ToxicityHud
         g_fade.alwaysShow.store(false, std::memory_order_release);
         g_fade.Reset();
         ToxicityMath::ToxicityHudReading r{};
+        r.style = static_cast<std::uint8_t>(std::clamp(tuning.toxicityHudStyle, 0, 2));
         r.backdrop = static_cast<std::uint8_t>(std::clamp(tuning.toxicityHudBackdrop, 0, 2));
         r.showEmblem = tuning.toxicityHudEmblem;
         r.showLabel = tuning.toxicityHudLabel;

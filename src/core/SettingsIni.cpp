@@ -243,6 +243,7 @@ namespace
         { "Toxicity", "OverdoseCanKill", 0.0f },
         { "Toxicity", "BlockDrinkAtMaxToxicity", 0.0f },
         { "Toxicity", "ToxicityHudBar", 1.0f },
+        { "Toxicity", "ToxicityHudStyle", 0.0f },
         { "Toxicity", "ToxicityHudBackdrop", 1.0f },
         { "Toxicity", "ToxicityHudEmblem", 1.0f },
         { "Toxicity", "ToxicityHudLabel", 1.0f },

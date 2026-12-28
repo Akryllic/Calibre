@@ -629,6 +629,9 @@ namespace Toxicity
         }
 
         ToxicityHud::WritePlayerPreview(snap);
+        if (snap.valid) {
+            ToxicityHud::SyncOnMainThread();
+        }
     }
 
     PlayerToxicityPreview ReadPlayerPreview() noexcept { return ToxicityHud::ReadPlayerPreview(); }

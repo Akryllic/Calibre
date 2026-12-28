@@ -131,27 +131,35 @@ namespace
             }
 
             if (FUCK::CollapsingHeader("HUD Appearance")) {
-                ToggleWidget("Toxicity HUD Bar", &g_ui.toxicityHudBar,
+                ToggleWidget("Toxicity HUD", &g_ui.toxicityHudBar,
                     "Toxicity", "ToxicityHudBar",
-                    "Displays a dedicated Toxicity bar showing Decoction reservation, decaying potion load, and your Safe Threshold notch (draggable and scalable while FLICK is open; shows a live sample preview at 0 Toxicity).",
+                    "Displays a dedicated Toxicity dial or bar showing Decoction reservation, decaying potion load, and your Safe Threshold marker (draggable and scalable while FLICK is open; shows a live sample preview at 0 Toxicity).",
                     true);
                 FUCK::BeginDisabled(!g_ui.toxicityHudBar);
+                static constexpr const char* kStyleItems[] = { "Diamond Dial", "Round Dial", "Classic Bar" };
+                ComboWidget("HUD Style", &g_ui.toxicityHudStyle, kStyleItems, 3,
+                    "Toxicity", "ToxicityHudStyle",
+                    "Diamond Dial: pointed-arc sweep split at the Safe Threshold around a rotated diamond core.\nRound Dial: pointed-arc sweep around a circular core.\nClassic Bar: horizontal chamfered bar with vial crest and title.",
+                    true);
+                const bool isClassicBar = (g_ui.toxicityHudStyle == 2);
+                FUCK::BeginDisabled(!isClassicBar);
                 static constexpr const char* kBackdropItems[] = { "Off", "Glass Plate", "Soft Vignette" };
                 ComboWidget("Backdrop", &g_ui.toxicityHudBackdrop, kBackdropItems, 3,
                     "Toxicity", "ToxicityHudBackdrop",
-                    "Selects the background behind the Toxicity HUD bar (Off floats frameless over the world).",
+                    "Applies to Classic Bar only; Dial styles float cleanly without a backing card.",
                     true);
                 ToggleWidget("Vial Emblem", &g_ui.toxicityHudEmblem,
                     "Toxicity", "ToxicityHudEmblem",
-                    "Shows the diamond alchemy vial crest beside the Toxicity bar.",
+                    "Applies to Classic Bar only; Dial styles always show the alchemy vial inside the core.",
                     true);
-                ToggleWidget("Title & Readout Label", &g_ui.toxicityHudLabel,
+                FUCK::EndDisabled();
+                ToggleWidget("Numeric Readout", &g_ui.toxicityHudLabel,
                     "Toxicity", "ToxicityHudLabel",
-                    "Shows the Alchemical Toxicity title and numeric load readout above the bar.",
+                    "Shows the compact toxicity percentage beside the dial (e.g. 73%), or the title and load readout above Classic Bar.",
                     true);
                 ToggleWidget("Always Show", &g_ui.toxicityHudAlwaysShow,
                     "Toxicity", "ToxicityHudAlwaysShow",
-                    "Keeps the Toxicity bar visible on screen even while Toxicity is at 0.",
+                    "Keeps the Toxicity HUD visible on screen at 0 Toxicity instead of auto-fading out.",
                     true);
                 FUCK::EndDisabled();
             }

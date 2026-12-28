@@ -429,7 +429,7 @@ namespace FlickMenu
         FUCK::RegisterTool(Detail::GetGroupCombatPage());
         FUCK::RegisterWindow(ToxicityHud::GetWindow());
         logger::info(
-            "FlickMenu: registered 7 sidebar pages and CalibreToxicity HUD widget under Calibre (API v{}).",
+            "FlickMenu: registered 7 sidebar pages and CalibreToxicity H2 dial HUD widget under Calibre (API v{}).",
             FlickHudKit::ApiVersion());
     }
 

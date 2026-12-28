@@ -14,13 +14,22 @@
 #include <FUCK_API.h>
 
 // Header-only FLICK v11 (version >= 7 floor) Vel'dun HUD kit for Skyrim SE SKSE plugins.
-// Supports Vel'dun Lato typography, live Vel'dun.ini theme lookup, <= 2.0f chamfered multi-segment bars,
-// threshold notches, double-bevel diamond emblem sockets, 1px shadowed text, F7 preview, and idle-zero auto-fade.
+// Supports Vel'dun Lato typography, live Vel'dun.ini theme lookup, pointed-arc dials with diamond or circle cores, chamfered multi-segment bars, threshold notches, 1px shadowed text, F7 preview, and idle-zero auto-fade.
 
 namespace FlickHudKit
 {
     inline constexpr std::uint32_t kMinHostApiVersion = 7u;
     inline constexpr float kMaxBarChamferPx = 2.0f;
+    inline constexpr float kDefaultDialOuterRadius = 18.5f;
+    inline constexpr float kDefaultDialBandWidth = 4.3f;
+    inline constexpr float kDefaultDialCoreRadius = 11.8f;
+    inline constexpr float kDefaultDialPad = 3.0f;
+
+    enum class DialCoreShape : std::uint8_t
+    {
+        kDiamond = 0,
+        kRound = 1,
+    };
 
     namespace Detail
     {
@@ -203,8 +212,14 @@ namespace FlickHudKit
         ImVec4 textMuted{ 0.667f, 0.627f, 0.478f, 1.000f };    // #AAA07AFF
         ImVec4 textDisabled{ 0.729f, 0.737f, 0.745f, 0.651f }; // #BABCBEA6
         ImVec4 notch{ 0.918f, 0.894f, 0.863f, 0.960f };
+        ImVec4 coreAlertBg{ 0.353f, 0.145f, 0.118f, 0.957f };  // #5A251EF4
         ImVec4 shadow{ 0.000f, 0.000f, 0.000f, 0.880f };
     };
+
+    [[nodiscard]] inline float PerceivedLuma(const ImVec4& a_col) noexcept
+    {
+        return 0.2126f * a_col.x + 0.7152f * a_col.y + 0.0722f * a_col.z;
+    }
 
     [[nodiscard]] inline Palette ResolveVeldunPalette(bool a_inheritFlickTheme = true)
     {
@@ -215,21 +230,22 @@ namespace FlickHudKit
                 p.plateBg = winBg;
             }
 #if defined(FUCK_API_VERSION) && FUCK_API_VERSION >= 9
+            // Guard against stock non-Vel'dun FLICK themes whose #404040 border slots would make rims and dial glyphs dark-on-dark (Fuzzlesz/FUCK/src/ImGui/Styles.h:71,86).
             const ImVec4 wBorder = ThemeColor(FUCK::ThemeColor::kWidgetBorder, p.frameOuter);
-            if (wBorder.w > 0.05f) {
+            if (wBorder.w > 0.05f && PerceivedLuma(wBorder) >= 0.45f) {
                 p.frameOuter = wBorder;
             }
             const ImVec4 tBorder = ThemeColor(FUCK::ThemeColor::kTabBorder, p.frameInner);
-            if (tBorder.w > 0.05f) {
+            if (tBorder.w > 0.05f && PerceivedLuma(tBorder) >= 0.35f) {
                 p.frameInner = tBorder;
             }
             const ImVec4 hdrText = ThemeColor(FUCK::ThemeColor::kHeaderText, p.textMuted);
-            if (hdrText.w > 0.05f) {
+            if (hdrText.w > 0.05f && PerceivedLuma(hdrText) >= 0.35f) {
                 p.textMuted = hdrText;
             }
 #else
             const ImVec4 grip = StyleColor(ImGuiCol_ResizeGrip, p.frameOuter);
-            if (grip.w > 0.05f) {
+            if (grip.w > 0.05f && PerceivedLuma(grip) >= 0.45f) {
                 p.frameOuter = grip;
             }
 #endif
@@ -312,6 +328,32 @@ namespace FlickHudKit
         FUCK::PopStyleColor();
     }
 
+    // Draws crisp 1px dark-outlined text so frameless numeric readouts stay legible on both bright snow and dark dungeon backdrops.
+    inline void DrawOutlinedText(const ImVec2& a_pos, const ImVec4& a_ink, const ImVec4& a_outline, float a_offset,
+                                 const char* a_text)
+    {
+        if (!a_text || !*a_text || a_ink.w <= 0.0f) {
+            return;
+        }
+        FUCK::PushStyleColor(ImGuiCol_TextShadow, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+        if (a_outline.w > 0.0f && a_offset > 0.0f) {
+            const std::array<ImVec2, 5> offsets{ {
+                { -a_offset, 0.0f },
+                { a_offset, 0.0f },
+                { 0.0f, -a_offset },
+                { 0.0f, a_offset },
+                { a_offset, a_offset },
+            } };
+            for (const auto& off : offsets) {
+                FUCK::SetCursorScreenPos(ImVec2(a_pos.x + off.x, a_pos.y + off.y));
+                FUCK::TextColored(a_outline, "%s", a_text);
+            }
+        }
+        FUCK::SetCursorScreenPos(a_pos);
+        FUCK::TextColored(a_ink, "%s", a_text);
+        FUCK::PopStyleColor();
+    }
+
     inline void DrawDiamond(const ImVec2& a_center, float a_radius, const ImVec4& a_fill, const ImVec4& a_border,
                             float a_thickness)
     {
@@ -378,8 +420,7 @@ namespace FlickHudKit
         ImVec4 color{ 0.243f, 0.620f, 0.447f, 1.0f };
     };
 
-    // Draws a Vel'dun <= 2.0f chamfered multi-segment bar with recessed track, specular top sheen, double-bevel frame,
-    // optional discrete division ticks, and an optional threshold notch diamond/hairline.
+    // Draws a Vel'dun <= 2.0f chamfered multi-segment bar with recessed track, specular top sheen, double-bevel frame, optional division ticks, and optional threshold notch.
     inline void DrawMultiSegmentBar(const ImVec2& a_barMin, const ImVec2& a_barMax, std::span<const BarSegment> a_segments,
                                     const Palette& a_pal, float a_alpha, float a_u, float a_chamferBase = 2.0f,
                                     float a_thresholdFrac = -1.0f, int a_dividers = 0, bool a_alert = false,
@@ -482,6 +523,299 @@ namespace FlickHudKit
             DrawDiamond(a_center, a_radius - 2.2f * a_u, ImVec4(0.0f, 0.0f, 0.0f, 0.0f),
                         WithAlpha(a_pal.frameInner, 0.55f * a_alpha), std::max(0.8f, 0.85f * a_u));
         }
+    }
+
+    [[nodiscard]] inline ImVec2 PolarPoint(const ImVec2& a_center, float a_radius, float a_deg) noexcept
+    {
+        constexpr float kDegToRad = 3.14159265358979323846f / 180.0f;
+        const float rad = a_deg * kDegToRad;
+        return { a_center.x + a_radius * std::cos(rad), a_center.y + a_radius * std::sin(rad) };
+    }
+
+    // Draws a filled annular arc from a_deg0 to a_deg1 using bounded convex quads with zero heap allocation.
+    inline void DrawAnnularArcFilled(const ImVec2& a_center, float a_rIn, float a_rOut, float a_deg0, float a_deg1,
+                                     const ImVec4& a_fill)
+    {
+        const float span = a_deg1 - a_deg0;
+        if (a_fill.w <= 0.0f || span <= 0.1f || a_rOut <= a_rIn || a_rIn < 0.0f) {
+            return;
+        }
+        const int steps = std::clamp(static_cast<int>(std::ceil(span / 6.0f)), 1, 64);
+        const float stepDeg = span / static_cast<float>(steps);
+        ImVec2 prevOut = PolarPoint(a_center, a_rOut, a_deg0);
+        ImVec2 prevIn = PolarPoint(a_center, a_rIn, a_deg0);
+        for (int i = 1; i <= steps; ++i) {
+            const float deg = (i == steps) ? a_deg1 : (a_deg0 + stepDeg * static_cast<float>(i));
+            const ImVec2 curOut = PolarPoint(a_center, a_rOut, deg);
+            const ImVec2 curIn = PolarPoint(a_center, a_rIn, deg);
+            FUCK::DrawQuadFilled(prevOut, curOut, curIn, prevIn, a_fill);
+            prevOut = curOut;
+            prevIn = curIn;
+        }
+    }
+
+    // Draws a procedural pointed-end arc matching ReticleArcs Vel'dun geometry with a crisp single outline and zero glow.
+    inline void DrawPointedArc(const ImVec2& a_center, float a_rIn, float a_rOut, float a_deg0, float a_deg1,
+                               float a_tipDeg, const ImVec4& a_fill, const ImVec4& a_outline,
+                               float a_outlineThickness, bool a_flatStart = false, bool a_flatEnd = false)
+    {
+        const float span = a_deg1 - a_deg0;
+        if (span <= 0.4f || a_rOut <= a_rIn || a_rIn < 0.0f) {
+            return;
+        }
+        const float maxTip = std::min(std::max(0.0f, a_tipDeg), span * 0.42f);
+        const float startTip = a_flatStart ? 0.0f : maxTip;
+        const float endTip = a_flatEnd ? 0.0f : maxTip;
+        const float d0 = a_deg0 + startTip;
+        const float d1 = a_deg1 - endTip;
+        const float rMid = 0.5f * (a_rIn + a_rOut);
+
+        const ImVec2 tipStart = PolarPoint(a_center, rMid, a_deg0);
+        const ImVec2 tipEnd = PolarPoint(a_center, rMid, a_deg1);
+        const ImVec2 startOut = PolarPoint(a_center, a_rOut, d0);
+        const ImVec2 startIn = PolarPoint(a_center, a_rIn, d0);
+        const ImVec2 endOut = PolarPoint(a_center, a_rOut, d1);
+        const ImVec2 endIn = PolarPoint(a_center, a_rIn, d1);
+
+        if (a_fill.w > 0.0f) {
+            if (startTip > 0.25f) {
+                FUCK::DrawTriangleFilled(tipStart, startOut, startIn, a_fill);
+            }
+            if (d1 > d0 + 0.1f) {
+                DrawAnnularArcFilled(a_center, a_rIn, a_rOut, d0, d1, a_fill);
+            }
+            if (endTip > 0.25f) {
+                FUCK::DrawTriangleFilled(tipEnd, endIn, endOut, a_fill);
+            }
+        }
+
+        if (a_outline.w > 0.0f && a_outlineThickness > 0.0f) {
+            if (startTip > 0.25f) {
+                FUCK::DrawLine(tipStart, startOut, a_outline, a_outlineThickness);
+                FUCK::DrawLine(tipStart, startIn, a_outline, a_outlineThickness);
+            } else {
+                FUCK::DrawLine(startIn, startOut, a_outline, a_outlineThickness);
+            }
+            if (d1 > d0 + 0.1f) {
+                const int steps = std::clamp(static_cast<int>(std::ceil((d1 - d0) / 6.0f)), 1, 64);
+                const float stepDeg = (d1 - d0) / static_cast<float>(steps);
+                ImVec2 prevOut = startOut;
+                ImVec2 prevIn = startIn;
+                for (int i = 1; i <= steps; ++i) {
+                    const float deg = (i == steps) ? d1 : (d0 + stepDeg * static_cast<float>(i));
+                    const ImVec2 curOut = PolarPoint(a_center, a_rOut, deg);
+                    const ImVec2 curIn = PolarPoint(a_center, a_rIn, deg);
+                    FUCK::DrawLine(prevOut, curOut, a_outline, a_outlineThickness);
+                    FUCK::DrawLine(prevIn, curIn, a_outline, a_outlineThickness);
+                    prevOut = curOut;
+                    prevIn = curIn;
+                }
+            }
+            if (endTip > 0.25f) {
+                FUCK::DrawLine(endOut, tipEnd, a_outline, a_outlineThickness);
+                FUCK::DrawLine(endIn, tipEnd, a_outline, a_outlineThickness);
+            } else {
+                FUCK::DrawLine(endIn, endOut, a_outline, a_outlineThickness);
+            }
+        }
+    }
+
+    // Draws the inner obsidian diamond (H2) or circle (#5) core with alert crimson fill and parchment rim feedback.
+    inline void DrawDialCore(const ImVec2& a_center, float a_coreRadius, DialCoreShape a_shape, const Palette& a_pal,
+                             float a_alpha, float a_u, bool a_alert = false,
+                             const ImVec4& a_alertFill = ImVec4(0.353f, 0.145f, 0.118f, 0.957f),
+                             const ImVec4& a_alertRim = ImVec4(0.820f, 0.780f, 0.682f, 0.960f))
+    {
+        if (a_alpha <= 0.0f || a_coreRadius <= 0.0f) {
+            return;
+        }
+        const float stroke = std::max(1.0f, 1.1f * a_u);
+        const float shadowOff = std::max(0.8f, 1.0f * a_u);
+        const ImVec4 shadowCol{ 0.0f, 0.0f, 0.0f, 0.74f * a_alpha };
+        const ImVec4 coreFill = WithAlpha(a_alert ? a_alertFill : a_pal.plateBg, a_alpha);
+        const ImVec4 coreRim = WithAlpha(a_alert ? a_alertRim : a_pal.frameInner, a_alpha);
+
+        if (a_shape == DialCoreShape::kDiamond) {
+            DrawDiamond(ImVec2(a_center.x + shadowOff, a_center.y + shadowOff), a_coreRadius + 0.8f * a_u, shadowCol,
+                        ImVec4(0.0f, 0.0f, 0.0f, 0.0f), 0.0f);
+            DrawDiamond(a_center, a_coreRadius, coreFill, coreRim, stroke);
+        } else {
+            constexpr int kCircleSegs = 36;
+            FUCK::DrawCircleFilled(ImVec2(a_center.x + shadowOff, a_center.y + shadowOff), a_coreRadius + 0.8f * a_u,
+                                   shadowCol, kCircleSegs);
+            FUCK::DrawCircleFilled(a_center, a_coreRadius, coreFill, kCircleSegs);
+            FUCK::DrawCircle(a_center, a_coreRadius, coreRim, kCircleSegs, stroke);
+        }
+    }
+
+    // Draws a threshold marker pin (parchment diamond for H2, radial hairline for #5) on the outer dial ring.
+    inline void DrawDialThresholdPin(const ImVec2& a_center, float a_rIn, float a_rOut, float a_deg,
+                                     DialCoreShape a_shape, const ImVec4& a_fill, float a_alpha, float a_u)
+    {
+        if (a_alpha <= 0.0f || a_rOut <= a_rIn) {
+            return;
+        }
+        if (a_shape == DialCoreShape::kDiamond) {
+            const ImVec2 pinPos = PolarPoint(a_center, a_rOut - 0.4f * a_u, a_deg);
+            DrawDiamond(pinPos, 2.5f * a_u, WithAlpha(a_fill, a_alpha),
+                        ImVec4(0.078f, 0.071f, 0.063f, 0.92f * a_alpha), std::max(0.85f, 0.9f * a_u));
+        } else {
+            const ImVec2 pIn = PolarPoint(a_center, a_rIn - 1.1f * a_u, a_deg);
+            const ImVec2 pOut = PolarPoint(a_center, a_rOut + 1.4f * a_u, a_deg);
+            FUCK::DrawLine(pIn, pOut, ImVec4(0.0f, 0.0f, 0.0f, 0.85f * a_alpha), std::max(2.4f, 2.6f * a_u));
+            FUCK::DrawLine(pIn, pOut, WithAlpha(a_fill, a_alpha), std::max(1.2f, 1.35f * a_u));
+        }
+    }
+
+    struct DiscreteDialParams
+    {
+        ImVec2 center{};
+        float outerRadius{ kDefaultDialOuterRadius };
+        float bandWidth{ kDefaultDialBandWidth };
+        float coreRadius{ kDefaultDialCoreRadius };
+        DialCoreShape coreShape{ DialCoreShape::kDiamond };
+        std::int32_t pips{ 5 };
+        std::int32_t filled{ 0 };
+        std::int32_t notch{ 0 };
+        ImVec4 fillColor{ 0.580f, 0.251f, 0.306f, 1.0f };
+        ImVec4 alertCoreFill{ 0.353f, 0.145f, 0.118f, 0.957f };
+        float timerFrac{ 0.0f };
+        bool timerTicking{ false };
+        bool showTimer{ false };
+        bool alert{ false };
+        std::int32_t popIndex{ -1 };
+        float popFrac{ 0.0f };
+        float alpha{ 1.0f };
+        float u{ 1.0f };
+    };
+
+    // Draws a discrete-pip Vel'dun pointed-arc dial (3 to 6+ pips) with optional milestone notch, concentric timer arc, and H2/#5 inner core.
+    inline void DrawDiscretePointedDial(const DiscreteDialParams& a_p, const Palette& a_pal)
+    {
+        if (a_p.alpha <= 0.0f || a_p.u <= 0.0f || a_p.pips <= 0) {
+            return;
+        }
+        const std::int32_t pips = std::clamp(a_p.pips, 1, 12);
+        const std::int32_t filled = std::clamp(a_p.filled, 0, pips);
+        const float rOut = a_p.outerRadius;
+        const float rIn = std::max(2.0f, rOut - a_p.bandWidth);
+        const float stroke = std::max(1.0f, 1.05f * a_p.u);
+        const float shadowOff = std::max(0.8f, 1.0f * a_p.u);
+        const float gapDeg = (pips >= 6) ? 6.0f : 7.0f;
+        const float spanDeg = (360.0f - gapDeg * static_cast<float>(pips)) / static_cast<float>(pips);
+        const float tipDeg = std::min(3.5f, spanDeg * 0.14f);
+        const ImVec2 shadowCenter{ a_p.center.x + shadowOff, a_p.center.y + shadowOff };
+        const ImVec4 shadowCol{ 0.0f, 0.0f, 0.0f, 0.62f * a_p.alpha };
+
+        for (std::int32_t i = 0; i < pips; ++i) {
+            const float a0 = -90.0f + gapDeg * 0.5f + static_cast<float>(i) * (spanDeg + gapDeg);
+            const float a1 = a0 + spanDeg;
+            const bool isFilled = i < filled;
+            const float popT = (i == a_p.popIndex) ? std::clamp(a_p.popFrac, 0.0f, 1.0f) : 0.0f;
+            const float segROut = rOut + (isFilled ? popT * 1.1f * a_p.u : 0.0f);
+
+            DrawPointedArc(shadowCenter, rIn - 0.3f * a_p.u, segROut + 0.4f * a_p.u, a0, a1, tipDeg, shadowCol,
+                           ImVec4(0.0f, 0.0f, 0.0f, 0.0f), 0.0f);
+
+            const ImVec4 segFill = isFilled
+                                       ? LiftTone(a_p.fillColor, popT * 0.38f, 0.96f * a_p.alpha)
+                                       : WithAlpha(a_pal.trackBg, a_p.alpha);
+            const ImVec4 segRim = isFilled ? WithAlpha(a_pal.frameOuter, 0.96f * a_p.alpha)
+                                           : WithAlpha(a_pal.frameInner, 0.94f * a_p.alpha);
+            DrawPointedArc(a_p.center, rIn, segROut, a0, a1, tipDeg, segFill, segRim, stroke);
+        }
+
+        if (a_p.notch > 0 && a_p.notch < pips) {
+            const float notchDeg = -90.0f + static_cast<float>(a_p.notch) * (spanDeg + gapDeg);
+            const ImVec4 pinCol = (filled >= a_p.notch) ? a_pal.frameOuter : a_pal.textMuted;
+            DrawDialThresholdPin(a_p.center, rIn, rOut, notchDeg, a_p.coreShape, pinCol, a_p.alpha, a_p.u);
+        }
+
+        if (a_p.showTimer && a_p.timerFrac > 0.005f) {
+            const float clampedFrac = std::clamp(a_p.timerFrac, 0.0f, 1.0f);
+            const float tIn = a_p.coreRadius + 0.7f * a_p.u;
+            const float tOut = std::min(rIn - 0.5f * a_p.u, tIn + std::max(1.0f, 1.1f * a_p.u));
+            if (tOut > tIn + 0.25f) {
+                const float bgIn = std::max(a_p.coreRadius + 0.25f * a_p.u, tIn - 0.45f * a_p.u);
+                const float bgOut = std::min(rIn - 0.15f * a_p.u, tOut + 0.45f * a_p.u);
+                const ImVec4 timerTrackCol{ 0.059f, 0.055f, 0.051f, 0.90f * a_p.alpha };
+                DrawAnnularArcFilled(a_p.center, bgIn, bgOut, -90.0f, 270.0f, timerTrackCol);
+                const ImVec4 timerCol = WithAlpha(a_pal.frameOuter, (a_p.timerTicking ? 0.96f : 0.68f) * a_p.alpha);
+                DrawAnnularArcFilled(a_p.center, tIn, tOut, -90.0f, -90.0f + 360.0f * clampedFrac, timerCol);
+            }
+        }
+
+        DrawDialCore(a_p.center, a_p.coreRadius, a_p.coreShape, a_pal, a_p.alpha, a_p.u, a_p.alert, a_p.alertCoreFill,
+                     a_pal.frameOuter);
+    }
+
+    struct ContinuousDialParams
+    {
+        ImVec2 center{};
+        float outerRadius{ kDefaultDialOuterRadius };
+        float bandWidth{ kDefaultDialBandWidth };
+        float coreRadius{ kDefaultDialCoreRadius };
+        DialCoreShape coreShape{ DialCoreShape::kDiamond };
+        float startDeg{ 135.0f };
+        float endDeg{ 405.0f };
+        float tipDeg{ 4.0f };
+        float thresholdFrac{ 0.50f };
+        ImVec4 alertCoreFill{ 0.353f, 0.145f, 0.118f, 0.957f };
+        bool alert{ false };
+        float alpha{ 1.0f };
+        float u{ 1.0f };
+    };
+
+    // Draws a continuous pointed-arc sweep split at the threshold pin (12 o'clock at 50%) with an H2 diamond or #5 circle core.
+    inline void DrawContinuousPointedDial(const ContinuousDialParams& a_p, std::span<const BarSegment> a_segments,
+                                          const Palette& a_pal)
+    {
+        if (a_p.alpha <= 0.0f || a_p.u <= 0.0f || a_p.endDeg <= a_p.startDeg + 1.0f) {
+            return;
+        }
+        const float rOut = a_p.outerRadius;
+        const float rIn = std::max(2.0f, rOut - a_p.bandWidth);
+        const float stroke = std::max(1.0f, 1.05f * a_p.u);
+        const float shadowOff = std::max(0.8f, 1.0f * a_p.u);
+        const float totalSpan = a_p.endDeg - a_p.startDeg;
+        const ImVec2 shadowCenter{ a_p.center.x + shadowOff, a_p.center.y + shadowOff };
+
+        DrawPointedArc(shadowCenter, rIn - 0.3f * a_p.u, rOut + 0.4f * a_p.u, a_p.startDeg, a_p.endDeg, a_p.tipDeg,
+                       ImVec4(0.0f, 0.0f, 0.0f, 0.65f * a_p.alpha), ImVec4(0.0f, 0.0f, 0.0f, 0.0f), 0.0f);
+
+        DrawPointedArc(a_p.center, rIn, rOut, a_p.startDeg, a_p.endDeg, a_p.tipDeg, WithAlpha(a_pal.trackBg, a_p.alpha),
+                       ImVec4(0.0f, 0.0f, 0.0f, 0.0f), 0.0f);
+
+        const float inset = std::max(0.5f, 0.55f * a_p.u);
+        const float fillIn = rIn + inset;
+        const float fillOut = std::max(fillIn + 0.5f, rOut - inset);
+        const float innerTip = std::max(0.0f, a_p.tipDeg - 0.6f);
+        for (const auto& seg : a_segments) {
+            const float f0 = std::clamp(seg.startFrac, 0.0f, 1.0f);
+            const float f1 = std::clamp(seg.endFrac, f0, 1.0f);
+            if (f1 - f0 <= 0.001f) {
+                continue;
+            }
+            const float a0 = a_p.startDeg + totalSpan * f0;
+            const float a1 = a_p.startDeg + totalSpan * f1;
+            const bool flatStart = f0 > 0.002f;
+            const bool flatEnd = f1 < 0.998f;
+            DrawPointedArc(a_p.center, fillIn, fillOut, a0, a1, innerTip, WithAlpha(seg.color, 0.96f * a_p.alpha),
+                           ImVec4(0.0f, 0.0f, 0.0f, 0.0f), 0.0f, flatStart, flatEnd);
+        }
+
+        const ImVec4 rimCol = a_p.alert ? WithAlpha(a_pal.frameOuter, 0.94f * a_p.alpha)
+                                        : WithAlpha(a_pal.frameInner, 0.96f * a_p.alpha);
+        DrawPointedArc(a_p.center, rIn, rOut, a_p.startDeg, a_p.endDeg, a_p.tipDeg, ImVec4(0.0f, 0.0f, 0.0f, 0.0f),
+                       rimCol, stroke);
+
+        if (a_p.thresholdFrac > 0.01f && a_p.thresholdFrac < 0.99f) {
+            const float pinDeg = a_p.startDeg + totalSpan * a_p.thresholdFrac;
+            DrawDialThresholdPin(a_p.center, rIn, rOut, pinDeg, a_p.coreShape, a_pal.frameOuter, a_p.alpha, a_p.u);
+        }
+
+        DrawDialCore(a_p.center, a_p.coreRadius, a_p.coreShape, a_pal, a_p.alpha, a_p.u, a_p.alert, a_p.alertCoreFill,
+                     a_pal.frameOuter);
     }
 
     // Descriptor matching the C++23 RGBA8 atlas headers emitted by tools/ui_assets/svg_to_atlas.py.

@@ -363,6 +363,7 @@ namespace
         t.overdoseCanKill = ReadBoolLocked("Toxicity", "OverdoseCanKill", false);
         t.blockDrinkAtMaxToxicity = ReadBoolLocked("Toxicity", "BlockDrinkAtMaxToxicity", false);
         t.toxicityHudBar = ReadWithLegacyLocked("Toxicity", "ToxicityHudBar", "ToxicityTrueHudBar", 1.0f) != 0.0f;
+        t.toxicityHudStyle = ReadIntLocked("Toxicity", "ToxicityHudStyle", 0, 0, 2);
         t.toxicityHudBackdrop = ReadIntLocked("Toxicity", "ToxicityHudBackdrop", 1, 0, 2);
         t.toxicityHudEmblem = ReadBoolLocked("Toxicity", "ToxicityHudEmblem", true);
         t.toxicityHudLabel = ReadBoolLocked("Toxicity", "ToxicityHudLabel", true);
@@ -612,12 +613,12 @@ namespace Settings
         CoreForms::SyncToxicityOverdoseSpellOnMainThread(
             RE::PlayerCharacter::GetSingleton(),
             tuning.enabled && tuning.toxicityEnabled && Toxicity::IsOverdosed());
-        ToxicityHud::SyncOnMainThread();
         Poise::RefreshPlayerPreviewOnMainThread();
         Mitigation::RefreshPlayerPreviewOnMainThread();
         Crit::RefreshPlayerPreviewOnMainThread();
         SpellAbsorption::RefreshPlayerPreviewOnMainThread();
         Toxicity::RefreshPlayerPreviewOnMainThread();
+        ToxicityHud::SyncOnMainThread();
         CombatStyles::RefreshPlayerPreviewOnMainThread();
     }
 

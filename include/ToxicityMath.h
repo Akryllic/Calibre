@@ -201,6 +201,7 @@ namespace ToxicityMath
         float maxToxicity{ 100.0f };
         bool overdosed{ false };
         bool wanted{ false };
+        std::uint8_t style{ 0u };
         std::uint8_t backdrop{ 1u };
         bool showEmblem{ true };
         bool showLabel{ true };
@@ -221,6 +222,7 @@ namespace ToxicityMath
         const std::uint64_t safe = quantize(a_in.safeThreshold);
         const std::uint64_t maxV = quantize(a_in.maxToxicity);
         const std::uint64_t backdropBits = static_cast<std::uint64_t>(std::min<std::uint8_t>(a_in.backdrop, 2u)) & 0x3u;
+        const std::uint64_t styleBits = static_cast<std::uint64_t>(std::min<std::uint8_t>(a_in.style, 2u)) & 0x3u;
         return res |
                (dec << 13u) |
                (safe << 26u) |
@@ -229,7 +231,8 @@ namespace ToxicityMath
                (static_cast<std::uint64_t>(a_in.wanted ? 1u : 0u) << 53u) |
                (backdropBits << 54u) |
                (static_cast<std::uint64_t>(a_in.showEmblem ? 1u : 0u) << 56u) |
-               (static_cast<std::uint64_t>(a_in.showLabel ? 1u : 0u) << 57u);
+               (static_cast<std::uint64_t>(a_in.showLabel ? 1u : 0u) << 57u) |
+               (styleBits << 58u);
     }
 
     [[nodiscard]] inline ToxicityHudReading UnpackToxicityHudReading(std::uint64_t a_bits) noexcept
@@ -247,6 +250,10 @@ namespace ToxicityMath
         }
         out.showEmblem = ((a_bits >> 56u) & 1u) != 0u;
         out.showLabel = ((a_bits >> 57u) & 1u) != 0u;
+        out.style = static_cast<std::uint8_t>((a_bits >> 58u) & 0x3u);
+        if (out.style > 2u) {
+            out.style = 0u;
+        }
         return out;
     }
 }
