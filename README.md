@@ -18,14 +18,15 @@ Ships as a single multi-runtime DLL with a light-flagged plugin (`Calibre.esp`) 
 
 - [SKSE64](https://skse.silverlock.org/)
 - [Address Library for SKSE Plugins](https://www.nexusmods.com/skyrimspecialedition/mods/32444)
+- [Backported Extended ESL Support (BEES)](https://www.nexusmods.com/skyrimspecialedition/mods/106441) (Skyrim 1.5.97 only)
 - Official Dawnguard and Dragonborn masters (`Dawnguard.esm`, `Dragonborn.esm`)
 
 Optional integrations:
 
 - [FLICK](https://www.nexusmods.com/skyrimspecialedition/mods/181603) for the 7-page in-game settings menu and Toxicity HUD bar
-- [Actor Value Generator](https://www.nexusmods.com/skyrimspecialedition/mods/84743) and [Perk Entry Point Extender](https://www.nexusmods.com/skyrimspecialedition/mods/86952) for perk-driven critical resistance, armour penetration, glancing blows, poise, Aetherial Reservoir, toxicity, and Group Combat attack-slot values
+- [Actor Value Generator](https://www.nexusmods.com/skyrimspecialedition/mods/84743) and [Perk Entry Point Extender](https://www.nexusmods.com/skyrimspecialedition/mods/91192) for perk-driven critical resistance, armour penetration, glancing blows, poise, Aetherial Reservoir, toxicity, and Group Combat attack-slot values
 - [Keyword Item Distributor](https://www.nexusmods.com/skyrimspecialedition/mods/55728) for third-party gear and archetype keyword distribution
-- [Precision](https://www.nexusmods.com/skyrimspecialedition/mods/72347), [TrueHUD](https://www.nexusmods.com/skyrimspecialedition/mods/62775), [True Directional Movement](https://www.nexusmods.com/skyrimspecialedition/mods/51614), and [Open Animation Replacer](https://www.nexusmods.com/skyrimspecialedition/mods/92109) for locational critical hits, directional stagger, poise bars, target-lock aim-sway pause, and circling animation conditions
+- [Precision](https://www.nexusmods.com/skyrimspecialedition/mods/72347), [TrueHUD](https://www.nexusmods.com/skyrimspecialedition/mods/62775), [True Directional Movement](https://www.nexusmods.com/skyrimspecialedition/mods/51614), and [Open Animation Replacer](https://www.nexusmods.com/skyrimspecialedition/mods/92109) for locational critical hits, directional stagger, poise bars, target-lock aim-sway pause, and circling animation conditions (via an AVG-compatible OAR condition bridge or forwarding pack)
 
 ## Compatibility & Upgrading
 
@@ -39,7 +40,7 @@ External SKSE plugins can query Calibre's critical, stamina, poise, armour, diff
 
 ## Building
 
-Requires Visual Studio 2022 (MSVC C++23 toolset), [CMake](https://cmake.org/) 3.21+, Ninja, [vcpkg](https://github.com/microsoft/vcpkg) with `VCPKG_ROOT` set, and [CommonLibSSE-NG](https://github.com/CharmedBaryon/CommonLibSSE-NG) with `COMMONLIB_SSE_FOLDER` set.
+Requires Visual Studio 2022 (MSVC C++23 toolset), [CMake](https://cmake.org/) 3.21+, Ninja, [vcpkg](https://github.com/microsoft/vcpkg) with `VCPKG_ROOT` set, and [CommonLibSSE-NG](https://github.com/alandtse/CommonLibSSE-NG) (`ng` branch) with `COMMONLIB_SSE_FOLDER` set.
 
 ```powershell
 git clone https://github.com/Akryllic/Calibre.git
@@ -52,7 +53,7 @@ Run from a Visual Studio 2022 `x64 Native Tools Command Prompt`, or run `.\build
 
 ## Credits
 
-- The SKSE team and the [CommonLibSSE-NG](https://github.com/CharmedBaryon/CommonLibSSE-NG) contributors
+- The SKSE team, [CharmedBaryon](https://github.com/CharmedBaryon/CommonLibSSE-NG), [alandtse](https://github.com/alandtse/CommonLibSSE-NG), and the CommonLibSSE-NG contributors
 - SimonMagus, Colinswrath, and AugustGal for [Blade and Blunt](https://www.nexusmods.com/skyrimspecialedition/mods/34549) (design inspiration and optional humanoid stagger animations)
 - Ershin for [Precision](https://github.com/ersh1/Precision), [TrueHUD](https://www.nexusmods.com/skyrimspecialedition/mods/62775), and [True Directional Movement](https://www.nexusmods.com/skyrimspecialedition/mods/51614)
 - NoahBoddie for [Perk Entry Point Extender](https://github.com/NoahBoddie/perk-entry-point-extender) and [Actor Value Generator](https://github.com/NoahBoddie/actor-value-generator)
