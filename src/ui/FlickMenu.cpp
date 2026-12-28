@@ -151,13 +151,16 @@ namespace FlickMenu::Detail
         }
     }
 
-    void QueueVanillaDifficultySync(std::uint8_t a_presetId)
+    void QueueVanillaDifficultySync(std::uint8_t)
     {
         const auto gen = Settings::LoadGeneration();
         if (auto* tasks = SKSE::GetTaskInterface()) {
-            tasks->AddTask([a_presetId, gen]() {
+            tasks->AddTask([gen]() {
                 if (Settings::LoadGeneration() == gen) {
-                    Difficulty::SyncVanillaDifficultyState(a_presetId);
+                    const auto livePreset = Settings::Snapshot().activePreset;
+                    if (livePreset >= kCalibreGLPreset_Standard && livePreset <= kCalibreGLPreset_Lethal) {
+                        Difficulty::SyncVanillaDifficultyState(livePreset);
+                    }
                 }
             });
         }
@@ -433,6 +436,11 @@ namespace FlickMenu
     void MarkSettingsDirty() noexcept
     {
         Detail::g_settingsDirty.store(true, std::memory_order_release);
+    }
+
+    void FlushPendingSliderLocked()
+    {
+        Detail::FlushPendingSlider(true);
     }
 
     void ResetSessionState() noexcept

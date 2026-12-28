@@ -113,16 +113,21 @@ namespace
                 const int idx = static_cast<int>(std::lround(a_params[1].GetNumber()));
                 if (idx >= 0 && idx <= 3) {
                     const auto presetId = static_cast<std::uint8_t>(idx + 1);
+                    bool applied = false;
                     {
                         const auto guard = Settings::Lock();
+                        FlickMenu::FlushPendingSliderLocked();
                         if (Settings::ApplyDifficultyPreset(presetId, false)) {
                             g_pauseDirty.store(true, std::memory_order_release);
+                            Difficulty::SyncVanillaDifficultyState(presetId);
+                            Difficulty::QueuePresetBroadcast(presetId);
+                            FlickMenu::MarkSettingsDirty();
+                            applied = true;
                         }
                     }
-                    Difficulty::SyncVanillaDifficultyState(presetId);
-                    Settings::ApplyAllOnMainThread();
-                    Difficulty::QueuePresetBroadcast(presetId);
-                    FlickMenu::MarkSettingsDirty();
+                    if (applied) {
+                        Settings::ApplyAllOnMainThread();
+                    }
                 }
                 return;
             }

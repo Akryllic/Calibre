@@ -394,34 +394,33 @@ CALIBRE_GL_API CalibreGLApiResult __cdecl CalibreGL_ClassifyDamageProfile(
 
 // Queries an actor's live spell absorption, Aetherial Reservoir, and Ward Spell-Parry state; must be called on the main game thread.
 CALIBRE_API CalibreApiResult __cdecl Calibre_QueryMagicDefenseState(
-    uint32_t a_apiVersion,
-    CalibreActorPtr a_actor,
-    CalibreMagicDefenseState* a_outState) CALIBRE_NOEXCEPT;
+    uint32_t a_apiVersion, CalibreActorPtr a_actor, CalibreMagicDefenseState* a_outState) CALIBRE_NOEXCEPT;
 
 // Queries the player's live Alchemical Toxicity and Decoction reservation state; lock-free and safe from any thread.
 CALIBRE_API CalibreApiResult __cdecl Calibre_QueryPlayerToxicityState(
-    uint32_t a_apiVersion,
-    CalibreToxicityState* a_outState) CALIBRE_NOEXCEPT;
+    uint32_t a_apiVersion, CalibreToxicityState* a_outState) CALIBRE_NOEXCEPT;
 
 // Queries an actor's live Group Combat ticket state, combat ring, and Stealth Alarm Delay timer; lock-free on the main game thread.
 CALIBRE_API CalibreApiResult __cdecl Calibre_QueryGroupCombatState(
-    uint32_t a_apiVersion,
-    CalibreActorPtr a_actor,
-    CalibreGroupCombatState* a_outState) CALIBRE_NOEXCEPT;
+    uint32_t a_apiVersion, CalibreActorPtr a_actor, CalibreGroupCombatState* a_outState) CALIBRE_NOEXCEPT;
 
 // Queries an actor's live continuous poise pool, hyperarmor state, and last directional stagger; lock-free and safe from any thread.
 CALIBRE_API CalibreApiResult __cdecl Calibre_QueryActorPoiseState(
-    uint32_t a_apiVersion,
-    CalibreActorPtr a_actor,
-    CalibrePoiseState* a_outState) CALIBRE_NOEXCEPT;
+    uint32_t a_apiVersion, CalibreActorPtr a_actor, CalibrePoiseState* a_outState) CALIBRE_NOEXCEPT;
 
 // Applies cross-mod continuous poise damage on the main or combat thread; returns kCalibreApi_InvalidArg on null target or non-positive damage.
 CALIBRE_API CalibreApiResult __cdecl Calibre_DamageActorPoise(
-    uint32_t a_apiVersion,
-    CalibreActorPtr a_target,
-    CalibreActorPtr a_aggressor,
-    float a_poiseDamage,
-    bool a_allowStagger) CALIBRE_NOEXCEPT;
+    uint32_t a_apiVersion, CalibreActorPtr a_target, CalibreActorPtr a_aggressor, float a_poiseDamage, bool a_allowStagger) CALIBRE_NOEXCEPT;
+
+// Applies a named Difficulty preset (Standard..Lethal, 1..4), saves Calibre.ini, and queues game-state sync after SKSE kDataLoaded.
+// Thread-safe; requires apiVersion 2u; returns kCalibreApi_InvalidArg for unknown preset IDs including Custom (0).
+CALIBRE_API CalibreApiResult __cdecl Calibre_ApplyDifficultyPreset(
+    uint32_t a_apiVersion, uint8_t a_presetId) CALIBRE_NOEXCEPT;
+
+// Updates a numeric or boolean key in one of Calibre's INI sections, saves Calibre.ini, and queues game-state sync after SKSE kDataLoaded.
+// Thread-safe; requires apiVersion 2u; null, unknown section, non-identifier key, or non-finite values return kCalibreApi_InvalidArg.
+CALIBRE_API CalibreApiResult __cdecl Calibre_SetSetting(
+    uint32_t a_apiVersion, const char* a_section, const char* a_key, float a_value) CALIBRE_NOEXCEPT;
 
 #if defined(__cplusplus)
 inline constexpr uint32_t CALIBRE_AW_API_VERSION = CALIBRE_GL_API_VERSION;
@@ -429,11 +428,9 @@ using CalibreAWActorPtr = CalibreGLActorPtr;
 using CalibreAWFormPtr = CalibreGLFormPtr;
 using CalibreAWApiResult = CalibreGLApiResult;
 using CalibreAWDamageProfile = CalibreGLDamageProfile;
-
 inline constexpr CalibreAWApiResult kCalibreAWApi_OK = kCalibreGLApi_OK;
 inline constexpr CalibreAWApiResult kCalibreAWApi_VersionMismatch = kCalibreGLApi_VersionMismatch;
 inline constexpr CalibreAWApiResult kCalibreAWApi_InvalidArg = kCalibreGLApi_InvalidArg;
-
 inline constexpr CalibreAWDamageProfile kCalibreAWProfile_Hybrid = kCalibreGLProfile_Hybrid;
 inline constexpr CalibreAWDamageProfile kCalibreAWProfile_Slash = kCalibreGLProfile_Slash;
 inline constexpr CalibreAWDamageProfile kCalibreAWProfile_BowPierce = kCalibreGLProfile_BowPierce;
@@ -441,28 +438,14 @@ inline constexpr CalibreAWDamageProfile kCalibreAWProfile_Blunt = kCalibreGLProf
 inline constexpr CalibreAWDamageProfile kCalibreAWProfile_Unarmed = kCalibreGLProfile_Unarmed;
 inline constexpr CalibreAWDamageProfile kCalibreAWProfile_CrossbowBolt = kCalibreGLProfile_CrossbowBolt;
 
-inline CalibreAWApiResult CalibreAW_QueryActorArmourStats(
-    uint32_t a_apiVersion,
-    CalibreAWActorPtr a_actor,
-    CalibreActorArmourStats* a_outStats) noexcept
-{
-    return CalibreGL_QueryActorArmourStats(a_apiVersion, a_actor, a_outStats);
-}
+inline CalibreAWApiResult CalibreAW_QueryActorArmourStats(uint32_t a_apiVersion, CalibreAWActorPtr a_actor, CalibreActorArmourStats* a_outStats) noexcept
+{ return CalibreGL_QueryActorArmourStats(a_apiVersion, a_actor, a_outStats); }
 
-inline CalibreAWApiResult CalibreAW_QueryDifficultyState(
-    uint32_t a_apiVersion,
-    CalibreDifficultyState* a_outState) noexcept
-{
-    return CalibreGL_QueryDifficultyState(a_apiVersion, a_outState);
-}
+inline CalibreAWApiResult CalibreAW_QueryDifficultyState(uint32_t a_apiVersion, CalibreDifficultyState* a_outState) noexcept
+{ return CalibreGL_QueryDifficultyState(a_apiVersion, a_outState); }
 
-inline CalibreAWApiResult CalibreAW_ClassifyDamageProfile(
-    uint32_t a_apiVersion,
-    CalibreAWFormPtr a_form,
-    uint8_t* a_outProfile) noexcept
-{
-    return CalibreGL_ClassifyDamageProfile(a_apiVersion, a_form, a_outProfile);
-}
+inline CalibreAWApiResult CalibreAW_ClassifyDamageProfile(uint32_t a_apiVersion, CalibreAWFormPtr a_form, uint8_t* a_outProfile) noexcept
+{ return CalibreGL_ClassifyDamageProfile(a_apiVersion, a_form, a_outProfile); }
 #endif
 
 #if defined(__cplusplus) && defined(_WIN32)
@@ -490,6 +473,8 @@ namespace CalibreAPI
     using QueryGroupCombatStateFn = decltype(&Calibre_QueryGroupCombatState);
     using QueryActorPoiseStateFn = decltype(&Calibre_QueryActorPoiseState);
     using DamageActorPoiseFn = decltype(&Calibre_DamageActorPoise);
+    using ApplyDifficultyPresetFn = decltype(&Calibre_ApplyDifficultyPreset);
+    using SetSettingFn = decltype(&Calibre_SetSetting);
 
     // Optional runtime loader table resolving against Calibre.dll first and falling back to legacy DLLs if absent.
     struct Endpoints
@@ -502,6 +487,8 @@ namespace CalibreAPI
         QueryGroupCombatStateFn queryGroupCombatState{ nullptr };
         QueryActorPoiseStateFn queryActorPoiseState{ nullptr };
         DamageActorPoiseFn damageActorPoise{ nullptr };
+        ApplyDifficultyPresetFn applyDifficultyPreset{ nullptr };
+        SetSettingFn setSetting{ nullptr };
 
         [[nodiscard]] bool Available() const noexcept
         {
@@ -517,7 +504,9 @@ namespace CalibreAPI
                    queryPlayerToxicityState != nullptr &&
                    queryGroupCombatState != nullptr &&
                    queryActorPoiseState != nullptr &&
-                   damageActorPoise != nullptr;
+                   damageActorPoise != nullptr &&
+                   applyDifficultyPreset != nullptr &&
+                   setSetting != nullptr;
         }
 
         [[nodiscard]] static Endpoints Resolve() noexcept
@@ -546,6 +535,10 @@ namespace CalibreAPI
                 ::GetProcAddress(mod, "Calibre_QueryActorPoiseState"));
             out.damageActorPoise = reinterpret_cast<DamageActorPoiseFn>(
                 ::GetProcAddress(mod, "Calibre_DamageActorPoise"));
+            out.applyDifficultyPreset = reinterpret_cast<ApplyDifficultyPresetFn>(
+                ::GetProcAddress(mod, "Calibre_ApplyDifficultyPreset"));
+            out.setSetting = reinterpret_cast<SetSettingFn>(
+                ::GetProcAddress(mod, "Calibre_SetSetting"));
             return out;
         }
     };

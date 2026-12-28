@@ -5,12 +5,17 @@
 #include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
+#include <exception>
+#include <limits>
+#include <string_view>
 
 #include "ApiInternal.h"
 #include "CombatStyles.h"
 #include "Composure.h"
 #include "Crit.h"
 #include "Difficulty.h"
+#include "FlickMenu.h"
 #include "GearClassifier.h"
 #include "Mitigation.h"
 #include "Poise.h"
@@ -32,9 +37,48 @@ namespace
     std::array<std::atomic<CalibrePostureEventCallback>, CALIBRE_STAMINA_API_MAX_LISTENERS> g_postureCallbacks{};
     std::atomic<std::uint32_t> g_postureCount{ 0 };
 
+    constexpr std::size_t MAX_INI_TOKEN_LEN = 64u;
+
+    constexpr std::array<std::string_view, 9> kKnownIniSections = {
+        "General"sv,
+        "Difficulty"sv,
+        "Criticals"sv,
+        "Stamina"sv,
+        "AimSway"sv,
+        "GearMitigation"sv,
+        "MagicDefense"sv,
+        "Toxicity"sv,
+        "GroupCombat"sv,
+    };
+
     [[nodiscard]] bool IsSupportedApiVersion(std::uint32_t a_version) noexcept
     {
         return a_version == 1u || a_version == CALIBRE_API_VERSION;
+    }
+
+    [[nodiscard]] bool IsValidIniToken(std::string_view a_token) noexcept
+    {
+        if (a_token.empty() || a_token.size() > MAX_INI_TOKEN_LEN) {
+            return false;
+        }
+        for (const char ch : a_token) {
+            const bool isAlpha = (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z');
+            const bool isDigit = (ch >= '0' && ch <= '9');
+            if (!isAlpha && !isDigit && ch != '_') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    [[nodiscard]] std::string_view ResolveCanonicalSection(std::string_view a_section) noexcept
+    {
+        for (const std::string_view known : kKnownIniSections) {
+            if (known.size() == a_section.size() && _strnicmp(known.data(), a_section.data(), known.size()) == 0) {
+                return known;
+            }
+        }
+        return {};
     }
 
     template <class CallbackFn, std::size_t Capacity>
@@ -377,5 +421,106 @@ extern "C"
         }
         (void)Poise::ApplyDirectPoiseDamage(a_target, a_aggressor, a_poiseDamage, a_allowStagger);
         return kCalibreApi_OK;
+    }
+
+    CalibreApiResult __cdecl Calibre_ApplyDifficultyPreset(
+        std::uint32_t a_apiVersion,
+        std::uint8_t a_presetId) noexcept
+    {
+        if (a_apiVersion != CALIBRE_API_VERSION) {
+            return kCalibreApi_VersionMismatch;
+        }
+        if (!Difficulty::FindPreset(a_presetId)) {
+            return kCalibreApi_InvalidArg;
+        }
+
+        try {
+            {
+                // Hold Settings::Lock across commit and task queueing so FIFO broadcasts and vanilla sync match INI order (ianpatt/skse64/skse64/Hooks_Threads.cpp:25-29).
+                const auto guard = Settings::Lock();
+                FlickMenu::FlushPendingSliderLocked();
+                if (!Settings::ApplyDifficultyPreset(a_presetId, true)) {
+                    return kCalibreApi_InvalidArg;
+                }
+
+                const auto gen = Settings::LoadGeneration();
+                if (auto* tasks = SKSE::GetTaskInterface()) {
+                    tasks->AddTask([gen]() {
+                        if (Settings::LoadGeneration() == gen) {
+                            const auto livePreset = Settings::Snapshot().activePreset;
+                            if (livePreset >= kCalibreGLPreset_Standard && livePreset <= kCalibreGLPreset_Lethal) {
+                                Difficulty::SyncVanillaDifficultyState(livePreset);
+                            }
+                        }
+                    });
+                }
+                Settings::QueueMainThreadApply();
+                Difficulty::QueuePresetBroadcast(a_presetId);
+                FlickMenu::MarkSettingsDirty();
+            }
+            logger::info("API: applied Difficulty preset {} ({}).", a_presetId, Difficulty::PresetName(a_presetId));
+            return kCalibreApi_OK;
+        } catch (const std::exception& e) {
+            logger::error("API: Calibre_ApplyDifficultyPreset({}) failed: {}.", a_presetId, e.what());
+            return kCalibreApi_InvalidArg;
+        } catch (...) {
+            logger::error("API: Calibre_ApplyDifficultyPreset({}) threw an unknown exception.", a_presetId);
+            return kCalibreApi_InvalidArg;
+        }
+    }
+
+    CalibreApiResult __cdecl Calibre_SetSetting(
+        std::uint32_t a_apiVersion,
+        const char* a_section,
+        const char* a_key,
+        float a_value) noexcept
+    {
+        if (a_apiVersion != CALIBRE_API_VERSION) {
+            return kCalibreApi_VersionMismatch;
+        }
+        if (!a_section || !a_key || !std::isfinite(a_value)) {
+            return kCalibreApi_InvalidArg;
+        }
+
+        const std::size_t secLen = ::strnlen(a_section, MAX_INI_TOKEN_LEN + 1u);
+        const std::size_t keyLen = ::strnlen(a_key, MAX_INI_TOKEN_LEN + 1u);
+        if (secLen == 0u || secLen > MAX_INI_TOKEN_LEN || keyLen == 0u || keyLen > MAX_INI_TOKEN_LEN) {
+            return kCalibreApi_InvalidArg;
+        }
+
+        const std::string_view section = ResolveCanonicalSection(std::string_view(a_section, secLen));
+        const std::string_view key(a_key, keyLen);
+        if (section.empty() || !IsValidIniToken(key)) {
+            return kCalibreApi_InvalidArg;
+        }
+
+        const float clean = a_value + 0.0f;
+        try {
+            bool changed = true;
+            {
+                const auto guard = Settings::Lock();
+                FlickMenu::FlushPendingSliderLocked();
+                const float existing = Settings::GetSetting(section, key, std::numeric_limits<float>::quiet_NaN());
+                if (std::isfinite(existing) && std::fabs(existing - clean) <= 1.0e-6f) {
+                    changed = false;
+                } else {
+                    Settings::SaveSetting(section, key, clean);
+                    Settings::SyncDetectedPresetToIni(true);
+                    Settings::QueueMainThreadApply();
+                    FlickMenu::MarkSettingsDirty();
+                }
+            }
+
+            if (changed) {
+                logger::info("API: set [{}] {} = {}.", section, key, clean);
+            }
+            return kCalibreApi_OK;
+        } catch (const std::exception& e) {
+            logger::error("API: Calibre_SetSetting([{}] {}) failed: {}.", section, key, e.what());
+            return kCalibreApi_InvalidArg;
+        } catch (...) {
+            logger::error("API: Calibre_SetSetting([{}] {}) threw an unknown exception.", section, key);
+            return kCalibreApi_InvalidArg;
+        }
     }
 }

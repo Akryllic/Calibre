@@ -116,7 +116,6 @@ namespace
             break;
 
         case SKSE::MessagingInterface::kDataLoaded:
-            Settings::Load();
             Settings::OnDataLoaded();
             CoreForms::Resolve();
             ActorScope::LoadForms();
@@ -211,6 +210,8 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
     // Reserve 768 bytes across unified 7-pillar call-site hooks while keeping SetupLog's logger sink (CommonLibSSE-NG/include/SKSE/API.h:28, CommonLibSSE-NG/src/SKSE/API.cpp:96,120).
     SKSE::Init(a_skse, { .log = false, .trampoline = true, .trampolineSize = 768 });
 
+    // Load Calibre.ini before any other plugin's kPostLoad or kDataLoaded listener can call C-ABI setters.
+    Settings::Load();
     Serialization::Register();
     Papyrus::Register();
 
