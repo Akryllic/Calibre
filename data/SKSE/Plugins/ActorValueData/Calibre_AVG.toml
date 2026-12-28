@@ -1,0 +1,63 @@
+["Calibre_BonusArmorPenPct"]
+type = "Adaptive"
+base = 0.0
+
+["Calibre_RangedDamageTakenMult"]
+type = "Adaptive"
+base = 0.0
+
+["Calibre_ExposurePenaltyMult"]
+type = "Adaptive"
+base = 0.0
+
+["Calibre_CritResistBonusPct"]
+type = "Adaptive"
+base = 0.0
+
+["Calibre_CombatTicketCost"]
+type = "Adaptive"
+base = 0.0
+
+["Calibre_GlancingChance"]
+type = "Adaptive"
+base = 0.0
+
+["Calibre_GlancingStrength"]
+type = "Adaptive"
+base = 0.0
+
+["Calibre_AetherialReservoir"]
+type = "Adaptive"
+base = 0.0
+
+["Calibre_AetherialReservoirMaxBonus"]
+type = "Adaptive"
+base = 0.0
+
+["Calibre_ToxicityThresholdBonus"]
+type = "Adaptive"
+base = 0.0
+
+["Calibre_ToxicityMaxBonus"]
+type = "Adaptive"
+base = 0.0
+
+["Calibre_ToxicityDecayMult"]
+type = "Adaptive"
+base = 0.0
+
+["Calibre_CombatRingState"]
+type = "Adaptive"
+base = 0.0
+
+["Calibre_PoiseMaxBonus"]
+type = "Adaptive"
+base = 0.0
+
+["Calibre_PoiseDamageMult"]
+type = "Adaptive"
+base = 0.0
+
+["Calibre_PoiseRegenMult"]
+type = "Adaptive"
+base = 0.0
